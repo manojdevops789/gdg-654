@@ -1,7 +1,7 @@
 # Stock Aura - Main Window
 import customtkinter as ctk
 from .styles import Colors, Fonts
-from .components import ChatBubble, ActionButton
+from .components import ChatBubble, ActionButton, ChartWidget
 import threading
 from stock_aura.agent.voice import VoiceEngine
 from stock_aura.agent.vision import capture_screen
@@ -16,7 +16,7 @@ class AppWindow(ctk.CTk):
         
         # Window Setup
         self.title("Stock Aura")
-        self.geometry("400x700")
+        self.geometry("450x750") # Slightly larger for charts
         self.configure(fg_color=Colors.BACKGROUND)
         
         # Floating State
@@ -97,13 +97,32 @@ class AppWindow(ctk.CTk):
     def process_agent_response(self, text, image=None):
         self.add_message("Thinking...", is_user=False)
         
-        response = agent_instance.analyze(text, image_input=image)
+        raw_response = agent_instance.analyze(text, image_input=image)
         
-        # Remove "Thinking..." (Approximated by just appending logic for now, cleaning up ideal)
-        # Note: In a real app we'd track the loading bubble ID to remove it.
+        # Parse XML (Simple regex or split)
+        import re
+        report_match = re.search(r'<report>(.*?)</report>', raw_response, re.DOTALL)
+        voice_match = re.search(r'<voice>(.*?)</voice>', raw_response, re.DOTALL)
         
-        self.add_message(response, is_user=False)
-        self.voice.speak("Here is my analysis.")
+        display_text = report_match.group(1).strip() if report_match else raw_response
+        voice_text = voice_match.group(1).strip() if voice_match else "Here is the analysis."
+        
+        # Check if we have chart data to display
+        if agent_instance.last_analysis_data:
+            data = agent_instance.last_analysis_data
+            
+            # Use after() to update UI from main thread
+            def _plot():
+                chart = ChartWidget(self.chat_area)
+                chart.plot_forecast(data['history'], data['forecast'], data['symbol'])
+                chart.pack(pady=5, padx=10, fill="x")
+                self.add_message(display_text, is_user=False)
+                
+            self.after(0, _plot)
+        else:
+            self.add_message(display_text, is_user=False)
+            
+        self.voice.speak(voice_text)
 
     def start_listening(self):
         def _listen():

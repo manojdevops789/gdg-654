@@ -7,3 +7,8 @@ yfinance
 python-dotenv
 google-generativeai
 pyaudio
+tensorflow
+scikit-learn
+matplotlib
+pandas
+numpy
