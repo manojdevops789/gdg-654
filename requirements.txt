@@ -5,5 +5,5 @@ mss
 Pillow
 yfinance
 python-dotenv
-google-generativeai
+google-genai
 pyaudio

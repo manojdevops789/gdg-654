@@ -25,7 +25,7 @@ PyInstaller.__main__.run([
     '--hidden-import=pyttsx3.drivers.sapi5',
     '--hidden-import=mss',
     '--hidden-import=pyaudio',
-    '--hidden-import=google.generativeai',
+    '--hidden-import=google.genai',
     '--icon=NONE' # We don't have an icon yet, default will be used
 ])
 

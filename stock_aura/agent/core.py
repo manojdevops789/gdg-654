@@ -1,14 +1,14 @@
 # Stock Aura - Core Agent Logic
 import os
-import google.generativeai as genai
+from google import genai
+from google.genai import types
 from dotenv import load_dotenv
+import io
 
 load_dotenv()
 
 # Configure API
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
-if GOOGLE_API_KEY:
-    genai.configure(api_key=GOOGLE_API_KEY)
 
 SYSTEM_PROMPT = """
 You are Stock Aura, an AI Investment Decision-Support Agent.
@@ -38,26 +38,40 @@ OUTPUT FORMAT:
 
 class Agent:
     def __init__(self):
-        self.model = None
+        self.client = None
         if GOOGLE_API_KEY:
-            # Use gemini-1.5-flash which supports both text and images and is faster/cheaper
-            self.model = genai.GenerativeModel('gemini-1.5-flash')
+            # Initialize the client
+            self.client = genai.Client(api_key=GOOGLE_API_KEY)
 
     def analyze(self, text_input, image_input=None):
         """
         Analyzes text and optional image input.
         Returns a generator/stream of text response.
         """
-        if not self.model:
+        if not self.client:
             return "Error: GOOGLE_API_KEY not found in .env file."
 
-        prompt = [SYSTEM_PROMPT, f"User Request: {text_input}"]
+        prompt_parts = [SYSTEM_PROMPT, f"User Request: {text_input}"]
         
+        contents = []
+        # Add text parts
+        for part in prompt_parts:
+             contents.append(part)
+
         if image_input:
-            prompt.append(image_input)
+            # Convert PIL image to bytes
+            buf = io.BytesIO()
+            image_input.save(buf, format='PNG')
+            image_bytes = buf.getvalue()
+
+            # Add image part
+            contents.append(types.Part.from_bytes(data=image_bytes, mime_type='image/png'))
             
         try:
-            response = self.model.generate_content(prompt)
+            response = self.client.models.generate_content(
+                model='gemini-1.5-flash',
+                contents=contents
+            )
             return response.text
         except Exception as e:
             return f"Error during analysis: {str(e)}"
