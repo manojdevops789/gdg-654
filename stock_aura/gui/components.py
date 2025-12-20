@@ -25,6 +25,9 @@ class ChatBubble(ctk.CTkFrame):
             justify="left"
         )
         self.label.pack(padx=10, pady=8)
+
+    def update_text(self, new_text):
+        self.label.configure(text=new_text)
         
     def pack_bubble(self):
         # Pack with padding to simulate left/right alignment

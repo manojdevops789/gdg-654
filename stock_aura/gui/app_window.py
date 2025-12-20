@@ -83,6 +83,7 @@ class AppWindow(ctk.CTk):
         bubble.pack_bubble()
         # Auto scroll to bottom
         self.chat_area._parent_canvas.yview_moveto(1.0)
+        return bubble
         
     def send_text(self, event=None):
         text = self.input_entry.get()
@@ -95,14 +96,16 @@ class AppWindow(ctk.CTk):
         threading.Thread(target=self.process_agent_response, args=(text,), daemon=True).start()
 
     def process_agent_response(self, text, image=None):
-        self.add_message("Thinking...", is_user=False)
+        thinking_bubble = self.add_message("Thinking...", is_user=False)
         
         response = agent_instance.analyze(text, image_input=image)
         
-        # Remove "Thinking..." (Approximated by just appending logic for now, cleaning up ideal)
-        # Note: In a real app we'd track the loading bubble ID to remove it.
+        # Update "Thinking..." bubble with the actual response
+        thinking_bubble.update_text(response)
+
+        # Ensure we scroll to show the full response
+        self.chat_area._parent_canvas.yview_moveto(1.0)
         
-        self.add_message(response, is_user=False)
         self.voice.speak("Here is my analysis.")
 
     def start_listening(self):
