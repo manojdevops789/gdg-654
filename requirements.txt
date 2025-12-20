@@ -1,0 +1,9 @@
+customtkinter
+SpeechRecognition
+pyttsx3
+mss
+Pillow
+yfinance
+python-dotenv
+google-generativeai
+pyaudio
