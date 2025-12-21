@@ -12,5 +12,5 @@ scikit-learn
 matplotlib
 pandas
 numpy<2.0.0
-
+pymongo[serv]
 requests
