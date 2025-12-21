@@ -2,6 +2,7 @@
 import speech_recognition as sr
 import pyttsx3
 import threading
+import queue
 
 class VoiceEngine:
     def __init__(self):
@@ -9,21 +10,37 @@ class VoiceEngine:
         self.engine = pyttsx3.init()
         
         # Configure Voice (Try to find a good female voice)
-        voices = self.engine.getProperty('voices')
-        for voice in voices:
-            if "Zira" in voice.name or "female" in voice.name.lower():
-                self.engine.setProperty('voice', voice.id)
-                break
+        try:
+            voices = self.engine.getProperty('voices')
+            for voice in voices:
+                if "Zira" in voice.name or "female" in voice.name.lower():
+                    self.engine.setProperty('voice', voice.id)
+                    break
+        except Exception:
+            pass # Fallback to default if voice enumeration fails
                 
         self.engine.setProperty('rate', 160) # Slightly faster speech
 
+        # Optimization: Use a single thread for TTS
+        self.queue = queue.Queue()
+        self.worker_thread = threading.Thread(target=self._tts_worker, daemon=True)
+        self.worker_thread.start()
+
+    def _tts_worker(self):
+        """Worker thread to process text-to-speech queue."""
+        while True:
+            text = self.queue.get()
+            try:
+                self.engine.say(text)
+                self.engine.runAndWait()
+            except Exception as e:
+                print(f"TTS Error: {e}")
+            finally:
+                self.queue.task_done()
+
     def speak(self, text):
-        """Speaks the text in a separate thread to avoid blocking."""
-        def _speak():
-            self.engine.say(text)
-            self.engine.runAndWait()
-        
-        threading.Thread(target=_speak, daemon=True).start()
+        """Adds text to the speech queue to be spoken by the worker thread."""
+        self.queue.put(text)
 
     def listen(self):
         """Listens to the microphone and returns text. Returns None if failed."""
