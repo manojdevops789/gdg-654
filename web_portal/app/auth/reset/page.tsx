@@ -21,7 +21,8 @@ export default function ResetPassword() {
         setMessage("");
 
         try {
-            const res = await fetch("http://localhost:8000/auth/forgot-password", {
+            const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+            const res = await fetch(`${apiUrl}/auth/forgot-password`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ email }),
@@ -46,7 +47,8 @@ export default function ResetPassword() {
         setError("");
 
         try {
-            const res = await fetch("http://localhost:8000/auth/reset-password", {
+            const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+            const res = await fetch(`${apiUrl}/auth/reset-password`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ email, otp, new_password: newPassword }),
@@ -67,8 +69,8 @@ export default function ResetPassword() {
 
     return (
         <div className="min-h-screen bg-black text-white flex items-center justify-center p-4">
-             <div className="fixed inset-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px] pointer-events-none -z-20" />
-            
+            <div className="fixed inset-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px] pointer-events-none -z-20" />
+
             <div className="w-full max-w-md bg-white/5 backdrop-blur-xl border border-white/10 p-8 rounded-2xl shadow-2xl">
                 <div className="text-center mb-8">
                     <h1 className="text-2xl font-bold text-white mb-2">Reset Password</h1>
