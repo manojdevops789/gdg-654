@@ -11,4 +11,6 @@ tensorflow
 scikit-learn
 matplotlib
 pandas
-numpy
+numpy<2.0.0
+
+requests

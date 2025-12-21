@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+pymongo
+python-dotenv
+passlib
+fastapi-mail
+tensorflow
+pandas
+scikit-learn
+yfinance
+bcrypt==3.2.2

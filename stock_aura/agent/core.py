@@ -2,7 +2,7 @@
 import os
 import google.generativeai as genai
 from dotenv import load_dotenv
-from .prediction import TechnicalAnalyzer, Forecaster
+from .prediction import TechnicalAnalyzer
 
 load_dotenv()
 
@@ -12,38 +12,37 @@ if GOOGLE_API_KEY:
     genai.configure(api_key=GOOGLE_API_KEY)
 
 SYSTEM_PROMPT = """
-You are Stock Aura, an AI Investment Decision-Support Agent.
-Your goal is to provide a "Small, Effective Report" that helps the user decide immediately.
+You are Stock Aura, an Elite AI Investment Analyst.
+Your goal is to provide an **Exclusive, Institutional-Grade Report** for the user.
 
 OUTPUT FORMAT (STRICT XML):
 You must output TWO parts inside XML tags:
 
 <report>
-# [DECISION: BULLISH / BEARISH / NEUTRAL] (Risk: Low/Med/High)
-**Summary**: One clear sentence on WHY.
+# 🏛️ STOCK AURA INTELLIGENCE: [TICKER]
+**Signal**: [BULLISH / BEARISH / NEUTRAL] | **Confidence**: [High/Med/Low]
 
-## Analysis Sheet
-| Metric | Real-Time | Verdict |
-| :--- | :--- | :--- |
-| Price | $... | ... |
-| Trend | ... | ... |
-| Volatility | ... | ... |
+## 1. Executive Summary
+[Write a professional, high-level summary of the setup. Mention the primary driver of the move.]
 
-## Key Insights
-*   Point 1 (Concise)
-*   Point 2 (Concise)
-*   Point 3 (Concise)
+## 2. Comparative & Technical Analysis
+*   **Trend Structure**: [Analyze if it's trending vs range-bound. Compare nicely to general market sentiment.]
+*   **Momentum Profile**: [Analyze RSI & MACD. Is it overbought? Diverging?]
+*   **Volume Analysis**: [Is volume confirming the move?]
+
+## 3. Strategic Verdict
+[Final output. Clear, actionable decision support. Mention specific price levels if data allows.]
+(See the visual chart below for the Multi-Factor Forecast)
 </report>
 
 <voice>
-[A short, conversational summary for the user. max 2 sentences. 
-Example: "Overall, NVDA looks bullish but is slightly overextended. I recommend waiting for a pullback to $120."]
+[A concise, confident verbal summary. Max 2 sentences. Sound like a financial news anchor.]
 </voice>
 
 RULES:
-1. Be extremely concise. No fluff.
-2. Use the provided real-time data strictly.
-3. Do NOT provide financial advice, but give a clear "Decision Support" opinion.
+1. Tone: Professional, sophisticated, yet concise.
+2. Use Bold for key metrics.
+3. Do NOT provide financial advice ("I recommend"), instead use "The model suggests" or "Setup indicates".
 """
 
 class Agent:
@@ -89,21 +88,31 @@ class Agent:
 
         # Initialize Engines
         self.tech_analyzer = TechnicalAnalyzer()
-        self.forecaster = Forecaster()
         self.last_analysis_data = None # Store {symbol, history, forecast}
 
     def extract_ticker(self, text):
-        """Simple heuristic to find a ticker symbol in text."""
-        # Look for typical patterns: "$AAPL", "Analyze NVDA", "Check MSFT"
+        """Finds a ticker symbol using Regex, falling back to LLM."""
         import re
         # Case 1: $TICKER
         match = re.search(r'\$([A-Z]{1,5})', text.upper())
         if match: return match.group(1)
         
         # Case 2: Analyze TICKER
-        match = re.search(r'\b(ANALYZE|CHECK|FORECAST|ABOUT)\s+([A-Z]{1,5})\b', text.upper())
+        match = re.search(r'\b(ANALYZE|CHECK|FORECAST|ABOUT|STOCK)\s+([A-Z]{1,5})\b', text.upper())
         if match: return match.group(2)
         
+        # Case 3: Ask LLM (Slower but handles "How is Apple?")
+        if self.model:
+            try:
+                response = self.model.generate_content(
+                    f"Extract the stock ticker symbol from this text. If none, return 'NONE'. Text: '{text}'. Output Ticker only."
+                )
+                ticker = response.text.strip().upper()
+                if ticker and ticker != "NONE" and len(ticker) <= 5:
+                    return ticker
+            except:
+                pass
+                
         return None
 
     def analyze(self, text_input, image_input=None):
@@ -127,31 +136,59 @@ class Agent:
             analysis = self.tech_analyzer.get_analysis(ticker)
             
             if "error" not in analysis:
-                # Run Forecast
-                print(f"[DEBUG] Running LSTM Forecast for {ticker}...")
-                forecast = self.forecaster.train_and_predict(analysis['df_ref'])
+                # Run High Precision Forecast
+                print(f"[DEBUG] Running Multi-Factor LSTM Forecast for {ticker}...")
                 
-                # Store data for UI Plotting
+                forecast = []
+                confidence = 0
+                decision_text = "Analysis Only"
+
+                try:
+                    # Import here to avoid circular imports if any
+                    from .prediction import HighPrecisionForecaster
+                    forecaster = HighPrecisionForecaster()
+                    
+                    forecast = forecaster.train_and_predict(analysis['df_ref'])
+                    
+                    if forecast:
+                        # Calculate Confidence
+                        current_price = analysis['current_price']
+                        next_price = forecast[0]
+                        confidence = forecaster.calculate_confidence(
+                            current_price, 
+                            next_price, 
+                            analysis['trend_status']
+                        )
+                except Exception as e:
+                    print(f"[DEBUG] Forecast failed: {e}")
+
+                # Store data for UI Plotting (Even if forecast is empty, we show history)
                 self.last_analysis_data = {
                     "symbol": ticker,
-                    "history": analysis['df_ref']['Close'].values[-60:].tolist(), # Last 60 days
-                    "forecast": forecast
+                    "history": analysis['df_ref']['Close'].values[-60:].tolist(),
+                    "forecast": forecast # Might be empty
                 }
+                
+                # Decision Filtering based on Accuracy Goal
+                if forecast:
+                    if confidence > 90:
+                        decision_text = f"HIGH PRECISION TRADE OPPORTUNITY (Confidence: {confidence:.1f}%)"
+                    elif confidence < 60:
+                        decision_text = f"Low Confidence ({confidence:.1f}%). Market conditions interact poorly with model."
                 
                 # Format Data for LLM
                 context_data = f"""
                 [REAL-TIME DATA FOR {ticker}]
                 - Current Price: ${analysis['current_price']}
                 - Trend: {analysis['trend_status']}
-                - RSI: {analysis['rsi']} (Overbought > 70, Oversold < 30)
-                - SMA50: ${analysis['sma_50']} | SMA200: ${analysis['sma_200']}
-                - Volatility Ratio: {analysis['volatility_ratio']}x vs normal
-                - AI FORECAST (Next 5 Days): {str([round(x, 2) for x in forecast])}
+                - RSI: {analysis['rsi']}
+                - MACD Signal: {analysis['macd_signal']}
                 
-                INSTRUCTIONS: Use this data to ground your analysis. Do NOT hallunicate price. 
-                Compare the AI forecast with the technical trend.
+                [AI PREDICTION]
+                - Forecast (Next 5 Days): {str([round(x, 2) for x in forecast]) if forecast else "N/A (Model Error)"}
+                - SYSTEM CONFIDENCE: {confidence:.1f}%
+                - STATUS: {decision_text}
                 """
-                pass
             else:
                 print(f"[DEBUG] Analysis failed: {analysis['error']}")
 
@@ -166,14 +203,34 @@ class Agent:
             print("[DEBUG] Image input detected.")
             full_prompt.append(image_input)
             
-        try:
-            print("[DEBUG] Sending request to Gemini...")
-            response = self.model.generate_content(full_prompt)
-            print("[DEBUG] Response received.")
-            return response.text
-        except Exception as e:
-            print(f"[DEBUG] Error: {e}")
-            return f"Error during analysis: {str(e)}"
+        # Retry logic for 429 Errors
+        import time
+        from google.api_core import exceptions
+        
+        max_retries = 3
+        retry_delay = 2 # seconds
+        
+        for attempt in range(max_retries):
+            try:
+                print(f"[DEBUG] Sending request to Gemini (Attempt {attempt+1})...")
+                response = self.model.generate_content(full_prompt)
+                print("[DEBUG] Response received.")
+                return response.text
+                
+            except exceptions.ResourceExhausted:
+                print(f"[WARNING] Quota exceeded (429). Retrying in {retry_delay}s...")
+                if attempt < max_retries - 1:
+                    time.sleep(retry_delay)
+                    retry_delay *= 2 # Exponential backoff
+                else:
+                    return "Error: Gemini API Quota Exceeded. Please try again later or check your billing plan."
+                    
+            except Exception as e:
+                print(f"[DEBUG] Error: {e}")
+                return f"Error during analysis: {str(e)}"
+         
+        return "Error: Request failed after multiple retries."
+
 
 # Singleton instance
 agent_instance = Agent()

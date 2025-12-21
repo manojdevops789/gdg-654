@@ -28,24 +28,38 @@ class ChartWidget(ctk.CTkFrame):
     def plot_forecast(self, history, forecast, symbol):
         self.ax.clear()
         
-        # Plot History (Last 30 days for context)
-        hist_len = 30
+        # Plot History (Last 45 days for better context)
+        hist_len = 45
         if len(history) > hist_len:
             history = history[-hist_len:]
         
         days = range(len(history))
-        self.ax.plot(days, history, label='History', color='#00ADB5', linewidth=2)
         
+        # Gradient-like Fill (Solid for now as MPL gradient is hard in Tk)
+        self.ax.fill_between(days, history, alpha=0.1, color='#00ADB5')
+        self.ax.plot(days, history, label='Price Action', color='#00ADB5', linewidth=2)
+        
+        # "Comparative" Baseline (Simple SMA-like visual or just a flat line for context)
+        # For effective visual, let's plot a linear regression trend line of history as "Trend"
+        import numpy as np
+        z = np.polyfit(days, history, 1)
+        p = np.poly1d(z)
+        self.ax.plot(days, p(days), linestyle=':', color='gray', alpha=0.5, label='Trend Baseline')
+
         # Plot Forecast
         forecast_days = range(len(history) - 1, len(history) + len(forecast))
-        # Stitch last history point to first forecast point
         forecast_data = [history[-1]] + forecast
         
-        self.ax.plot(forecast_days, forecast_data, label='AI Forecast', color='#FF2E63', linestyle='--', linewidth=2, marker='o')
+        # Forecast Style
+        self.ax.plot(forecast_days, forecast_data, label='AI Projection', color='#FF2E63', linestyle='--', linewidth=2, marker='o', markersize=4)
         
-        self.ax.set_title(f"{symbol} Price Projection", fontsize=10, color='white')
-        self.ax.legend(facecolor=Colors.BACKGROUND, labelcolor='white', fontsize=8)
-        self.ax.grid(True, color='#333333', linestyle=':', alpha=0.6)
+        self.ax.set_title(f"{symbol} Exclusive Analysis & Forecast", fontsize=10, color='white', fontweight='bold')
+        self.ax.legend(facecolor=Colors.BACKGROUND, labelcolor='white', fontsize=8, frameon=False)
+        self.ax.grid(True, color='#333333', linestyle='--', alpha=0.4)
+        
+        # Remove spines for cleaner look
+        self.ax.spines['top'].set_visible(False)
+        self.ax.spines['right'].set_visible(False)
         
         self.figure.tight_layout()
         self.canvas.draw()

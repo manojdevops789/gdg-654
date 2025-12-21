@@ -9,6 +9,11 @@ from stock_aura.gui.app_window import AppWindow
 # Load environment variables
 load_dotenv()
 
+def launch_app():
+    print("Launching Main App...")
+    app = AppWindow()
+    app.mainloop()
+
 def main():
     print("Initializing Stock Aura...")
     
@@ -16,10 +21,12 @@ def main():
     ctk.set_appearance_mode("Dark")
     ctk.set_default_color_theme("dark-blue")
     
-    # Launch Window
-    app = AppWindow()
-    print("Stock Aura Running...")
-    app.mainloop()
+    # Launch Auth Window first
+    # Pass launch_app as callback
+    from stock_aura.gui.auth_window import AuthWindow
+    
+    auth = AuthWindow(on_success_callback=launch_app)
+    auth.mainloop()
 
 if __name__ == "__main__":
     main()
