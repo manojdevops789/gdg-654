@@ -77,6 +77,9 @@ class TechnicalAnalyzer:
             return {"error": str(e)}
 
 class HighPrecisionForecaster:
+    _cache = {}
+    _cache_max_size = 20
+
     def __init__(self):
         pass
 
@@ -85,6 +88,28 @@ class HighPrecisionForecaster:
         Multi-Factor LSTM: Uses Open, High, Low, Close, Volume, RSI
         """
         try:
+            # Generate cache key based on dataframe characteristics
+            cache_key = None
+            if not df.empty:
+                try:
+                    # Use start/end index (timestamp), start/end close price
+                    # and shape to identify the dataset unique state
+                    start_idx = df.index[0].value
+                    last_idx = df.index[-1].value
+                    start_close = float(df['Close'].iloc[0])
+                    last_close = float(df['Close'].iloc[-1])
+                    cache_key = (
+                        start_idx, last_idx,
+                        start_close, last_close,
+                        len(df), look_back, days_ahead
+                    )
+
+                    if cache_key in self.__class__._cache:
+                        return self.__class__._cache[cache_key]
+                except Exception:
+                    # Fallback if key generation fails
+                    pass
+
             # Features: Close, Volume, RSI, MACD
             features = ['Close', 'Volume', 'RSI', 'MACD']
             data = df[features].values
@@ -143,6 +168,17 @@ class HighPrecisionForecaster:
                 new_row[0] = pred_scaled_val[0][0] # Update Close
                 curr_seq = np.append(curr_seq[1:], [new_row], axis=0)
                 
+            # Cache the result
+            if cache_key:
+                cache = self.__class__._cache
+                if len(cache) >= self.__class__._cache_max_size:
+                    # Simple eviction: remove one arbitrary item (first one)
+                    try:
+                        cache.pop(next(iter(cache)), None)
+                    except (StopIteration, RuntimeError):
+                        pass
+                cache[cache_key] = predictions
+
             return predictions
             
         except Exception as e:
