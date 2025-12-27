@@ -3,6 +3,7 @@ import yfinance as yf
 import pandas as pd
 import numpy as np
 import os
+from pandas.util import hash_pandas_object
 
 try:
     from sklearn.preprocessing import MinMaxScaler
@@ -78,13 +79,21 @@ class TechnicalAnalyzer:
 
 class HighPrecisionForecaster:
     def __init__(self):
-        pass
+        # Cache for predictions: key = (df_hash, look_back, days_ahead), value = predictions
+        self._cache = {}
 
     def train_and_predict(self, df, look_back=60, days_ahead=5):
         """
         Multi-Factor LSTM: Uses Open, High, Low, Close, Volume, RSI
         """
         try:
+            # Generate cache key based on data hash and parameters
+            df_hash = hash_pandas_object(df).sum()
+            cache_key = (df_hash, look_back, days_ahead)
+
+            if cache_key in self._cache:
+                return self._cache[cache_key]
+
             # Features: Close, Volume, RSI, MACD
             features = ['Close', 'Volume', 'RSI', 'MACD']
             data = df[features].values
@@ -143,6 +152,8 @@ class HighPrecisionForecaster:
                 new_row[0] = pred_scaled_val[0][0] # Update Close
                 curr_seq = np.append(curr_seq[1:], [new_row], axis=0)
                 
+            # Cache the result
+            self._cache[cache_key] = predictions
             return predictions
             
         except Exception as e:
