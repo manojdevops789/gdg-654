@@ -77,6 +77,9 @@ class TechnicalAnalyzer:
             return {"error": str(e)}
 
 class HighPrecisionForecaster:
+    _cache = {}
+    _MAX_CACHE_SIZE = 100
+
     def __init__(self):
         pass
 
@@ -84,6 +87,16 @@ class HighPrecisionForecaster:
         """
         Multi-Factor LSTM: Uses Open, High, Low, Close, Volume, RSI
         """
+        cache_key = None
+        try:
+            # Generate a unique hash for the DataFrame and parameters
+            df_hash = pd.util.hash_pandas_object(df).sum()
+            cache_key = (df_hash, look_back, days_ahead)
+            if cache_key in self._cache:
+                return self._cache[cache_key]
+        except Exception:
+            pass # Silently fail on cache errors to allow processing
+
         try:
             # Features: Close, Volume, RSI, MACD
             features = ['Close', 'Volume', 'RSI', 'MACD']
@@ -143,6 +156,19 @@ class HighPrecisionForecaster:
                 new_row[0] = pred_scaled_val[0][0] # Update Close
                 curr_seq = np.append(curr_seq[1:], [new_row], axis=0)
                 
+            if cache_key:
+                try:
+                    if len(self._cache) >= self._MAX_CACHE_SIZE:
+                        # Simple eviction: Remove a random item (or oldest inserted in Py3.7+)
+                        # In Python 3.7+ dicts preserve insertion order, so popitem(last=False) is FIFO (LRU-ish)
+                        # But popitem() (LIFO) is also fine for simple boundedness.
+                        # Let's use FIFO for better behavior:
+                        self._cache.pop(next(iter(self._cache)))
+
+                    self._cache[cache_key] = predictions
+                except Exception:
+                    pass
+
             return predictions
             
         except Exception as e:
