@@ -1,19 +1,22 @@
 # Stock Aura - Prediction & Analysis Engine
 import yfinance as yf
-import pandas as pd
 import numpy as np
 import os
+import time
+import copy
 
 try:
     from sklearn.preprocessing import MinMaxScaler
     from tensorflow.keras.models import Sequential
     from tensorflow.keras.layers import LSTM, Dense, Dropout
-    import tensorflow as tf
     os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
 except ImportError:
     print("[WARNING] TensorFlow/Scikit-Learn not found. Forecasting will be disabled.")
 
 class TechnicalAnalyzer:
+    _cache = {}
+    _cache_ttl = 300  # 5 minutes
+
     @staticmethod
     def calculate_rsi(data, window=14):
         delta = data['Close'].diff()
@@ -32,6 +35,18 @@ class TechnicalAnalyzer:
 
     @staticmethod
     def get_analysis(ticker_symbol):
+        """
+        Fetches and analyzes stock data for the given ticker.
+        Caches results for 5 minutes to reduce network calls.
+        """
+        current_time = time.time()
+
+        # Check cache
+        if ticker_symbol in TechnicalAnalyzer._cache:
+            timestamp, cached_data = TechnicalAnalyzer._cache[ticker_symbol]
+            if current_time - timestamp < TechnicalAnalyzer._cache_ttl:
+                return copy.deepcopy(cached_data)
+
         try:
             # Fetch 5 years of data for better context
             stock = yf.Ticker(ticker_symbol)
@@ -72,7 +87,17 @@ class TechnicalAnalyzer:
                 "macd_signal": "Buy" if df['MACD'].iloc[-1] > df['Signal_Line'].iloc[-1] else "Sell",
                 "df_ref": df
             }
-            return analysis
+
+            # Update cache
+            if len(TechnicalAnalyzer._cache) >= 100:
+                # Remove oldest entry (FIFO) to prevent memory leak
+                first_key = next(iter(TechnicalAnalyzer._cache))
+                del TechnicalAnalyzer._cache[first_key]
+
+            TechnicalAnalyzer._cache[ticker_symbol] = (current_time, analysis)
+
+            # Return a copy to protect cache integrity
+            return copy.deepcopy(analysis)
         except Exception as e:
             return {"error": str(e)}
 
