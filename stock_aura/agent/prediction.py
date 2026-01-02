@@ -77,6 +77,10 @@ class TechnicalAnalyzer:
             return {"error": str(e)}
 
 class HighPrecisionForecaster:
+    # Class-level cache to store predictions based on input data signature
+    _cache = {}
+    _cache_limit = 20
+
     def __init__(self):
         pass
 
@@ -85,6 +89,27 @@ class HighPrecisionForecaster:
         Multi-Factor LSTM: Uses Open, High, Low, Close, Volume, RSI
         """
         try:
+            # 1. Generate Cache Key
+            # We use last date, last values of features, and dataset length as a proxy for data uniqueness
+            # This avoids hashing the entire dataframe which is expensive but ensures safety.
+            cache_key = (
+                str(df.index[-1]),
+                float(df['Close'].iloc[-1]),
+                float(df['Volume'].iloc[-1]),
+                float(df['RSI'].iloc[-1]),
+                float(df['MACD'].iloc[-1]),
+                len(df),
+                look_back,
+                days_ahead
+            )
+
+            # 2. Check Cache
+            if cache_key in self._cache:
+                # Move to end (LRU) - Python 3.7+ dicts preserve insertion order
+                val = self._cache.pop(cache_key)
+                self._cache[cache_key] = val
+                return val
+
             # Features: Close, Volume, RSI, MACD
             features = ['Close', 'Volume', 'RSI', 'MACD']
             data = df[features].values
@@ -143,6 +168,13 @@ class HighPrecisionForecaster:
                 new_row[0] = pred_scaled_val[0][0] # Update Close
                 curr_seq = np.append(curr_seq[1:], [new_row], axis=0)
                 
+            # 3. Update Cache
+            if len(self._cache) >= self._cache_limit:
+                # Remove first item (LRU policy simulation)
+                first_key = next(iter(self._cache))
+                del self._cache[first_key]
+
+            self._cache[cache_key] = predictions
             return predictions
             
         except Exception as e:
