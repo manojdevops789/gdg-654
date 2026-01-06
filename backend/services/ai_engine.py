@@ -15,6 +15,7 @@ try:
 except ImportError:
     print("[WARNING] TensorFlow/Scikit-Learn not found. AI Engine disabled.")
 
+
 class TechnicalAnalyzer:
     @staticmethod
     def calculate_rsi(data, window=14):
@@ -38,7 +39,7 @@ class TechnicalAnalyzer:
             # Fetch 5 years of data for better context
             stock = yf.Ticker(ticker_symbol)
             df = stock.history(period="5y")
-            
+
             if len(df) < 200:
                 print(f"Not enough data for {ticker_symbol}")
                 return {"error": "Not enough historical data (need 200+ days)"}
@@ -47,24 +48,31 @@ class TechnicalAnalyzer:
             df['SMA_50'] = df['Close'].rolling(window=50).mean()
             df['SMA_200'] = df['Close'].rolling(window=200).mean()
             df['RSI'] = TechnicalAnalyzer.calculate_rsi(df)
-            df['MACD'], df['Signal_Line'] = TechnicalAnalyzer.calculate_macd(df)
-            
+            df['MACD'], df['Signal_Line'] = TechnicalAnalyzer.calculate_macd(
+                df)
+
             # Drop NaN
             df.dropna(inplace=True)
-            
+
             current_close = df['Close'].iloc[-1]
             prev_close = df['Close'].iloc[-2]
-            
+
             # Trend Analysis (Technical)
             trend_score = 0
-            if current_close > df['SMA_200'].iloc[-1]: trend_score += 1
-            if current_close > df['SMA_50'].iloc[-1]: trend_score += 1
-            if df['MACD'].iloc[-1] > df['Signal_Line'].iloc[-1]: trend_score += 1
-            if 30 < df['RSI'].iloc[-1] < 70: trend_score += 0.5 # Healthy
-            
+            if current_close > df['SMA_200'].iloc[-1]:
+                trend_score += 1
+            if current_close > df['SMA_50'].iloc[-1]:
+                trend_score += 1
+            if df['MACD'].iloc[-1] > df['Signal_Line'].iloc[-1]:
+                trend_score += 1
+            if 30 < df['RSI'].iloc[-1] < 70:
+                trend_score += 0.5  # Healthy
+
             trend = "Neutral"
-            if trend_score >= 2.5: trend = "Bullish"
-            elif trend_score <= 1: trend = "Bearish"
+            if trend_score >= 2.5:
+                trend = "Bullish"
+            elif trend_score <= 1:
+                trend = "Bearish"
 
             analysis = {
                 "symbol": ticker_symbol,
@@ -80,63 +88,91 @@ class TechnicalAnalyzer:
             print(f"Error analyzing {ticker_symbol}: {e}")
             return {"error": str(e)}
 
+
 class HighPrecisionForecaster:
+    _cache = {}
+
     def __init__(self):
         pass
 
     def train_and_predict(self, df, look_back=60, days_ahead=5):
+        cache_key = None
         try:
+            # OPTIMIZATION: Check Cache
+            if not df.empty:
+                try:
+                    cache_key = (df.index[-1],
+                                 float(df['Close'].iloc[-1]),
+                                 len(df),
+                                 look_back,
+                                 days_ahead)
+                    if cache_key in self._cache:
+                        return self._cache[cache_key]
+                except Exception:
+                    pass
+
             features = ['Close', 'Volume', 'RSI', 'MACD']
             data = df[features].values
-            
+
             scaler = MinMaxScaler(feature_range=(0, 1))
             scaled_data = scaler.fit_transform(data)
-            
+
             x_train, y_train = [], []
-            prediction_col_index = 0 
-            
+            prediction_col_index = 0
+
             for i in range(look_back, len(scaled_data)):
-                x_train.append(scaled_data[i-look_back:i])
+                x_train.append(scaled_data[i - look_back:i])
                 y_train.append(scaled_data[i, prediction_col_index])
-                
+
             x_train, y_train = np.array(x_train), np.array(y_train)
-            
+
             model = Sequential()
-            model.add(LSTM(100, return_sequences=True, input_shape=(x_train.shape[1], x_train.shape[2])))
+            model.add(
+                LSTM(
+                    100,
+                    return_sequences=True,
+                    input_shape=(
+                        x_train.shape[1],
+                        x_train.shape[2])))
             model.add(Dropout(0.2))
             model.add(LSTM(100, return_sequences=False))
             model.add(Dropout(0.2))
             model.add(Dense(50))
             model.add(Dense(1))
-            
+
             model.compile(optimizer='adam', loss='mean_squared_error')
             model.fit(x_train, y_train, batch_size=32, epochs=5, verbose=0)
-            
+
             predictions = []
             curr_seq = scaled_data[-look_back:]
-            
+
             for _ in range(days_ahead):
                 seq_reshaped = curr_seq.reshape((1, look_back, len(features)))
                 pred_scaled_val = model.predict(seq_reshaped, verbose=0)
-                
+
                 dummy = np.zeros((1, len(features)))
                 dummy[0, 0] = pred_scaled_val[0][0]
                 pred_actual = scaler.inverse_transform(dummy)[0][0]
-                
+
                 predictions.append(float(pred_actual))
-                
+
                 new_row = curr_seq[-1].copy()
                 new_row[0] = pred_scaled_val[0][0]
                 curr_seq = np.append(curr_seq[1:], [new_row], axis=0)
-                
+
+            if cache_key:
+                self._cache[cache_key] = predictions
+                if len(self._cache) > 20:
+                    self._cache.clear()
+
             return predictions
-            
+
         except Exception as e:
             print(f"[Forecaster Error] {e}")
             return []
 
     def calculate_confidence(self, current_price, forecast_price, tech_trend):
-        score = 50 
+        score = 50
         forecast_direction = "Bullish" if forecast_price > current_price else "Bearish"
         if forecast_direction == tech_trend:
             score += 30
@@ -144,14 +180,15 @@ class HighPrecisionForecaster:
             score += 10
         else:
             score -= 20
-            
+
         change_pct = abs(forecast_price - current_price) / current_price
         if change_pct < 0.05:
             score += 10
         else:
             score -= 10
-            
+
         return min(max(score, 0), 99.9)
+
 
 # Singleton
 ai_engine = HighPrecisionForecaster()
