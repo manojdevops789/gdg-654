@@ -148,7 +148,7 @@ class Agent:
                     from .prediction import HighPrecisionForecaster
                     forecaster = HighPrecisionForecaster()
                     
-                    forecast = forecaster.train_and_predict(analysis['df_ref'])
+                    forecast = forecaster.train_and_predict(analysis['df_ref'], ticker=ticker)
                     
                     if forecast:
                         # Calculate Confidence
