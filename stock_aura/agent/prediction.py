@@ -77,6 +77,10 @@ class TechnicalAnalyzer:
             return {"error": str(e)}
 
 class HighPrecisionForecaster:
+    # Class-level cache to store predictions based on input data signature
+    _cache = {}
+    MAX_CACHE_SIZE = 50
+
     def __init__(self):
         pass
 
@@ -85,6 +89,20 @@ class HighPrecisionForecaster:
         Multi-Factor LSTM: Uses Open, High, Low, Close, Volume, RSI
         """
         try:
+            # Create a cache key based on the data signature
+            # We use last timestamp, last close price, and dataframe length to identify data changes
+            # We also include parameters look_back and days_ahead
+            if not df.empty:
+                last_idx = df.index[-1]
+                last_close = df['Close'].iloc[-1]
+                rows = len(df)
+                cache_key = (last_idx, last_close, rows, look_back, days_ahead)
+
+                if cache_key in self._cache:
+                    return list(self._cache[cache_key]) # Return copy
+            else:
+                cache_key = None
+
             # Features: Close, Volume, RSI, MACD
             features = ['Close', 'Volume', 'RSI', 'MACD']
             data = df[features].values
@@ -142,6 +160,11 @@ class HighPrecisionForecaster:
                 new_row = curr_seq[-1].copy()
                 new_row[0] = pred_scaled_val[0][0] # Update Close
                 curr_seq = np.append(curr_seq[1:], [new_row], axis=0)
+
+            if cache_key:
+                if len(self._cache) >= self.MAX_CACHE_SIZE:
+                    self._cache.pop(next(iter(self._cache))) # Remove oldest
+                self._cache[cache_key] = predictions
                 
             return predictions
             
