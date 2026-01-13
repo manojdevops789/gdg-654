@@ -2,6 +2,7 @@
 import speech_recognition as sr
 import pyttsx3
 import threading
+import queue
 
 class VoiceEngine:
     def __init__(self):
@@ -17,13 +18,28 @@ class VoiceEngine:
                 
         self.engine.setProperty('rate', 160) # Slightly faster speech
 
+        # Queue for TTS tasks
+        self.queue = queue.Queue()
+        # Start worker thread
+        threading.Thread(target=self._worker, daemon=True).start()
+
+    def _worker(self):
+        """Worker thread to process TTS queue."""
+        while True:
+            text = self.queue.get()
+            if text is None: # Sentinel to stop
+                break
+            try:
+                self.engine.say(text)
+                self.engine.runAndWait()
+            except Exception as e:
+                print(f"TTS Error: {e}")
+            finally:
+                self.queue.task_done()
+
     def speak(self, text):
-        """Speaks the text in a separate thread to avoid blocking."""
-        def _speak():
-            self.engine.say(text)
-            self.engine.runAndWait()
-        
-        threading.Thread(target=_speak, daemon=True).start()
+        """Queues the text to be spoken."""
+        self.queue.put(text)
 
     def listen(self):
         """Listens to the microphone and returns text. Returns None if failed."""
