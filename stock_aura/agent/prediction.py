@@ -77,14 +77,33 @@ class TechnicalAnalyzer:
             return {"error": str(e)}
 
 class HighPrecisionForecaster:
+    _cache = {}
+    _cache_max_size = 50
+
     def __init__(self):
         pass
+
+    def _generate_cache_key(self, df, look_back, days_ahead):
+        if df.empty:
+            return None
+        return (
+            df.index[-1],
+            float(df['Close'].iloc[-1]),
+            len(df),
+            look_back,
+            days_ahead
+        )
 
     def train_and_predict(self, df, look_back=60, days_ahead=5):
         """
         Multi-Factor LSTM: Uses Open, High, Low, Close, Volume, RSI
         """
         try:
+            cache_key = self._generate_cache_key(df, look_back, days_ahead)
+            if cache_key in self._cache:
+                # print(f"[DEBUG] Cache Hit for {cache_key[0]}")
+                return self._cache[cache_key]
+
             # Features: Close, Volume, RSI, MACD
             features = ['Close', 'Volume', 'RSI', 'MACD']
             data = df[features].values
@@ -142,7 +161,12 @@ class HighPrecisionForecaster:
                 new_row = curr_seq[-1].copy()
                 new_row[0] = pred_scaled_val[0][0] # Update Close
                 curr_seq = np.append(curr_seq[1:], [new_row], axis=0)
-                
+
+            if cache_key:
+                if len(self._cache) >= self._cache_max_size:
+                    self._cache.pop(next(iter(self._cache)))
+                self._cache[cache_key] = predictions
+
             return predictions
             
         except Exception as e:
