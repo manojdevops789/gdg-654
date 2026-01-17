@@ -77,14 +77,41 @@ class TechnicalAnalyzer:
             return {"error": str(e)}
 
 class HighPrecisionForecaster:
+    # Class-level cache to store predictions (Key: DF hash, Value: Predictions)
+    _cache = {}
+    _CACHE_LIMIT = 20
+
     def __init__(self):
         pass
+
+    def _generate_cache_key(self, df, look_back, days_ahead):
+        """Generates a unique hash key for the DataFrame and parameters."""
+        try:
+            # Hash based on the last row (latest data), shape, columns, and parameters.
+            # This is faster than hashing the entire dataframe but still robust for stock data
+            # where new data is appended.
+            return hash((
+                str(df.index[-1]),
+                str(df.iloc[-1].values.tobytes()),
+                df.shape,
+                tuple(df.columns),
+                look_back,
+                days_ahead
+            ))
+        except Exception:
+            return None
 
     def train_and_predict(self, df, look_back=60, days_ahead=5):
         """
         Multi-Factor LSTM: Uses Open, High, Low, Close, Volume, RSI
         """
         try:
+            # 1. Check Cache
+            cache_key = self._generate_cache_key(df, look_back, days_ahead)
+            if cache_key and cache_key in self._cache:
+                # print("[DEBUG] Forecaster Cache Hit!") # Uncomment for debugging
+                return self._cache[cache_key]
+
             # Features: Close, Volume, RSI, MACD
             features = ['Close', 'Volume', 'RSI', 'MACD']
             data = df[features].values
@@ -142,6 +169,13 @@ class HighPrecisionForecaster:
                 new_row = curr_seq[-1].copy()
                 new_row[0] = pred_scaled_val[0][0] # Update Close
                 curr_seq = np.append(curr_seq[1:], [new_row], axis=0)
+
+            # Store in Cache
+            if cache_key:
+                if len(self._cache) >= self._CACHE_LIMIT:
+                    # Remove oldest item (First In First Out roughly)
+                    self._cache.pop(next(iter(self._cache)))
+                self._cache[cache_key] = predictions
                 
             return predictions
             
