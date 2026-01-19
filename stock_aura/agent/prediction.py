@@ -77,13 +77,27 @@ class TechnicalAnalyzer:
             return {"error": str(e)}
 
 class HighPrecisionForecaster:
+    _cache = {}
+    _CACHE_LIMIT = 20
+
     def __init__(self):
         pass
 
-    def train_and_predict(self, df, look_back=60, days_ahead=5):
+    def train_and_predict(self, df, ticker=None, look_back=60, days_ahead=5):
         """
         Multi-Factor LSTM: Uses Open, High, Low, Close, Volume, RSI
         """
+        cache_key = None
+        if ticker and not df.empty:
+            try:
+                # Use ticker and last timestamp as key
+                last_ts = df.index[-1].value
+                cache_key = (ticker, last_ts, look_back, days_ahead)
+                if cache_key in self._cache:
+                    return self._cache[cache_key]
+            except Exception:
+                pass
+
         try:
             # Features: Close, Volume, RSI, MACD
             features = ['Close', 'Volume', 'RSI', 'MACD']
@@ -142,6 +156,12 @@ class HighPrecisionForecaster:
                 new_row = curr_seq[-1].copy()
                 new_row[0] = pred_scaled_val[0][0] # Update Close
                 curr_seq = np.append(curr_seq[1:], [new_row], axis=0)
+
+            if cache_key:
+                if len(self._cache) >= self._CACHE_LIMIT:
+                    # Remove first key (FIFO)
+                    self._cache.pop(next(iter(self._cache)), None)
+                self._cache[cache_key] = predictions
                 
             return predictions
             
