@@ -82,10 +82,22 @@ class TechnicalAnalyzer:
 
 class HighPrecisionForecaster:
     def __init__(self):
-        pass
+        self._cache = {}
+        self._cache_limit = 20
 
     def train_and_predict(self, df, look_back=60, days_ahead=5):
         try:
+            # Generate cache key based on data signature and parameters
+            if not df.empty:
+                last_ts = df.index[-1]
+                last_close = float(df['Close'].iloc[-1])
+                data_len = len(df)
+                cache_key = (last_ts, last_close, data_len, look_back, days_ahead)
+
+                if cache_key in self._cache:
+                    # Return copy to prevent mutation
+                    return list(self._cache[cache_key])
+
             features = ['Close', 'Volume', 'RSI', 'MACD']
             data = df[features].values
             
@@ -128,7 +140,14 @@ class HighPrecisionForecaster:
                 new_row = curr_seq[-1].copy()
                 new_row[0] = pred_scaled_val[0][0]
                 curr_seq = np.append(curr_seq[1:], [new_row], axis=0)
-                
+
+            # Update cache
+            if not df.empty:
+                if len(self._cache) >= self._cache_limit:
+                    # Simple eviction: remove one arbitrary item (first key)
+                    self._cache.pop(next(iter(self._cache)))
+                self._cache[cache_key] = list(predictions)
+
             return predictions
             
         except Exception as e:
