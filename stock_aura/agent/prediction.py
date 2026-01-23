@@ -77,6 +77,11 @@ class TechnicalAnalyzer:
             return {"error": str(e)}
 
 class HighPrecisionForecaster:
+    # Caching to prevent redundant retraining on the same data
+    # Key: (last_index_str, last_close_price, df_length, look_back, days_ahead)
+    _cache = {}
+    _CACHE_LIMIT = 20
+
     def __init__(self):
         pass
 
@@ -84,6 +89,24 @@ class HighPrecisionForecaster:
         """
         Multi-Factor LSTM: Uses Open, High, Low, Close, Volume, RSI
         """
+        # 1. Cache Check
+        cache_key = None
+        if df is not None and not df.empty:
+            try:
+                # Use pandas hashing for robustness (O(N) but fast)
+                # We need a robust signature because this cache is shared across instances (Class-level)
+                # to handle the pattern where HighPrecisionForecaster is re-instantiated frequently.
+                df_hash = pd.util.hash_pandas_object(df).sum()
+                cache_key = (df_hash, look_back, days_ahead)
+
+                if cache_key in self._cache:
+                    # Move to end (LRU behavior) and return copy
+                    cached_val = self._cache.pop(cache_key)
+                    self._cache[cache_key] = cached_val
+                    return list(cached_val)
+            except Exception:
+                pass # Proceed without cache if key generation fails
+
         try:
             # Features: Close, Volume, RSI, MACD
             features = ['Close', 'Volume', 'RSI', 'MACD']
@@ -142,7 +165,18 @@ class HighPrecisionForecaster:
                 new_row = curr_seq[-1].copy()
                 new_row[0] = pred_scaled_val[0][0] # Update Close
                 curr_seq = np.append(curr_seq[1:], [new_row], axis=0)
-                
+
+            # 2. Update Cache
+            if cache_key:
+                if len(self._cache) >= self._CACHE_LIMIT:
+                    # Remove oldest (first item in dict is oldest for python 3.7+)
+                    try:
+                        first_key = next(iter(self._cache))
+                        self._cache.pop(first_key)
+                    except StopIteration:
+                        pass
+                self._cache[cache_key] = list(predictions)
+
             return predictions
             
         except Exception as e:
