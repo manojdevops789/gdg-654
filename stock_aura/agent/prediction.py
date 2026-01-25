@@ -77,6 +77,9 @@ class TechnicalAnalyzer:
             return {"error": str(e)}
 
 class HighPrecisionForecaster:
+    _cache = {}
+    _cache_limit = 20
+
     def __init__(self):
         pass
 
@@ -84,6 +87,20 @@ class HighPrecisionForecaster:
         """
         Multi-Factor LSTM: Uses Open, High, Low, Close, Volume, RSI
         """
+        # Caching Logic
+        cache_key = None
+        try:
+            # Create a hash of the dataframe content
+            df_hash = int(pd.util.hash_pandas_object(df).sum())
+            cache_key = (df_hash, look_back, days_ahead)
+
+            if cache_key in self._cache:
+                # Return a copy to avoid external mutation affecting cache
+                return list(self._cache[cache_key])
+        except Exception:
+            # If hashing fails for some reason, proceed without cache
+            pass
+
         try:
             # Features: Close, Volume, RSI, MACD
             features = ['Close', 'Volume', 'RSI', 'MACD']
@@ -142,7 +159,15 @@ class HighPrecisionForecaster:
                 new_row = curr_seq[-1].copy()
                 new_row[0] = pred_scaled_val[0][0] # Update Close
                 curr_seq = np.append(curr_seq[1:], [new_row], axis=0)
-                
+
+            # Update Cache
+            if cache_key:
+                if len(self._cache) >= self._cache_limit:
+                    # Remove oldest item (Python 3.7+ dicts preserve insertion order)
+                    self._cache.pop(next(iter(self._cache)))
+                # Store a copy to prevent mutation by the first caller from affecting the cache
+                self._cache[cache_key] = list(predictions)
+
             return predictions
             
         except Exception as e:
