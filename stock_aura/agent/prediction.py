@@ -77,6 +77,9 @@ class TechnicalAnalyzer:
             return {"error": str(e)}
 
 class HighPrecisionForecaster:
+    _cache = {}
+    _cache_limit = 20
+
     def __init__(self):
         pass
 
@@ -85,6 +88,15 @@ class HighPrecisionForecaster:
         Multi-Factor LSTM: Uses Open, High, Low, Close, Volume, RSI
         """
         try:
+            # Check cache
+            # Hash the dataframe (including index for dates)
+            df_hash = hash(pd.util.hash_pandas_object(
+                df, index=True).values.tobytes())
+            cache_key = (df_hash, look_back, days_ahead)
+
+            if cache_key in HighPrecisionForecaster._cache:
+                return list(HighPrecisionForecaster._cache[cache_key])
+
             # Features: Close, Volume, RSI, MACD
             features = ['Close', 'Volume', 'RSI', 'MACD']
             data = df[features].values
@@ -143,6 +155,15 @@ class HighPrecisionForecaster:
                 new_row[0] = pred_scaled_val[0][0] # Update Close
                 curr_seq = np.append(curr_seq[1:], [new_row], axis=0)
                 
+            # Update cache
+            if len(HighPrecisionForecaster._cache) >= HighPrecisionForecaster._cache_limit:
+                try:
+                    oldest_key = next(iter(HighPrecisionForecaster._cache))
+                    HighPrecisionForecaster._cache.pop(oldest_key)
+                except (KeyError, StopIteration, RuntimeError):
+                    pass
+
+            HighPrecisionForecaster._cache[cache_key] = predictions
             return predictions
             
         except Exception as e:
