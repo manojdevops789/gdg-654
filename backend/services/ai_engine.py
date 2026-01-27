@@ -81,11 +81,21 @@ class TechnicalAnalyzer:
             return {"error": str(e)}
 
 class HighPrecisionForecaster:
+    _cache = {}
+    _CACHE_LIMIT = 20
+
     def __init__(self):
         pass
 
     def train_and_predict(self, df, look_back=60, days_ahead=5):
         try:
+            # Check Cache
+            df_hash_bytes = pd.util.hash_pandas_object(df).values.tobytes()
+            cache_key = (hash(df_hash_bytes), look_back, days_ahead)
+
+            if cache_key in self._cache:
+                return list(self._cache[cache_key])
+
             features = ['Close', 'Volume', 'RSI', 'MACD']
             data = df[features].values
             
@@ -128,7 +138,15 @@ class HighPrecisionForecaster:
                 new_row = curr_seq[-1].copy()
                 new_row[0] = pred_scaled_val[0][0]
                 curr_seq = np.append(curr_seq[1:], [new_row], axis=0)
-                
+
+            # Update Cache
+            if len(self._cache) >= self._CACHE_LIMIT:
+                try:
+                    self._cache.pop(next(iter(self._cache)))
+                except StopIteration:
+                    pass
+
+            self._cache[cache_key] = predictions
             return predictions
             
         except Exception as e:
