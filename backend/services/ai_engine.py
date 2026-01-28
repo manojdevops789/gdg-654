@@ -81,10 +81,25 @@ class TechnicalAnalyzer:
             return {"error": str(e)}
 
 class HighPrecisionForecaster:
+    _cache = {}
+    CACHE_SIZE_LIMIT = 20
+
     def __init__(self):
         pass
 
     def train_and_predict(self, df, look_back=60, days_ahead=5):
+        # 1. Check Cache
+        try:
+            # Hash the dataframe for cache key (efficiently)
+            df_hash = pd.util.hash_pandas_object(df).values.tobytes()
+            cache_key = (hash(df_hash), look_back, days_ahead)
+
+            if cache_key in self._cache:
+                # Return a copy to avoid mutation of cached data
+                return list(self._cache[cache_key])
+        except Exception:
+            pass # Fail safe if hashing fails
+
         try:
             features = ['Close', 'Volume', 'RSI', 'MACD']
             data = df[features].values
@@ -128,7 +143,20 @@ class HighPrecisionForecaster:
                 new_row = curr_seq[-1].copy()
                 new_row[0] = pred_scaled_val[0][0]
                 curr_seq = np.append(curr_seq[1:], [new_row], axis=0)
-                
+
+            # Update Cache
+            if len(self._cache) >= self.CACHE_SIZE_LIMIT:
+                # Remove first inserted item (FIFO)
+                # Use pop with default to avoid KeyError in race conditions
+                try:
+                    first_key = next(iter(self._cache))
+                    self._cache.pop(first_key, None)
+                except StopIteration:
+                    pass
+
+            if 'cache_key' in locals():
+                self._cache[cache_key] = list(predictions)
+
             return predictions
             
         except Exception as e:
