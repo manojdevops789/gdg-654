@@ -78,7 +78,8 @@ class TechnicalAnalyzer:
 
 class HighPrecisionForecaster:
     def __init__(self):
-        pass
+        self._cache = {}
+        self._cache_keys = []
 
     def train_and_predict(self, df, look_back=60, days_ahead=5):
         """
@@ -87,6 +88,23 @@ class HighPrecisionForecaster:
         try:
             # Features: Close, Volume, RSI, MACD
             features = ['Close', 'Volume', 'RSI', 'MACD']
+
+            # Check Cache
+            cache_key = None
+            try:
+                # Hash pandas object for unique content ID
+                df_hash_bytes = pd.util.hash_pandas_object(df[features]).values.tobytes()
+                cache_key = (hash(df_hash_bytes), look_back, days_ahead)
+
+                if cache_key in self._cache:
+                    # LRU: Refresh
+                    if cache_key in self._cache_keys:
+                        self._cache_keys.remove(cache_key)
+                    self._cache_keys.append(cache_key)
+                    return list(self._cache[cache_key]) # Return copy
+            except Exception:
+                pass
+
             data = df[features].values
             
             # Scale Data
@@ -143,6 +161,18 @@ class HighPrecisionForecaster:
                 new_row[0] = pred_scaled_val[0][0] # Update Close
                 curr_seq = np.append(curr_seq[1:], [new_row], axis=0)
                 
+            # Update Cache
+            if predictions and cache_key:
+                self._cache[cache_key] = predictions
+                if cache_key in self._cache_keys:
+                    self._cache_keys.remove(cache_key)
+                self._cache_keys.append(cache_key)
+
+                # Eviction (Keep max 20)
+                if len(self._cache_keys) > 20:
+                    first_key = self._cache_keys.pop(0)
+                    self._cache.pop(first_key, None)
+
             return predictions
             
         except Exception as e:
