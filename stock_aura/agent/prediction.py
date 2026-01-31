@@ -3,6 +3,7 @@ import yfinance as yf
 import pandas as pd
 import numpy as np
 import os
+from collections import OrderedDict
 
 try:
     from sklearn.preprocessing import MinMaxScaler
@@ -77,14 +78,33 @@ class TechnicalAnalyzer:
             return {"error": str(e)}
 
 class HighPrecisionForecaster:
+    _cache = OrderedDict()
+    _CACHE_LIMIT = 20
+
     def __init__(self):
         pass
+
+    def _get_cache_key(self, df, look_back, days_ahead):
+        try:
+            # Hash pandas object values efficiently
+            df_hash = pd.util.hash_pandas_object(df).values.tobytes()
+            return (hash(df_hash), look_back, days_ahead)
+        except Exception:
+            return None
 
     def train_and_predict(self, df, look_back=60, days_ahead=5):
         """
         Multi-Factor LSTM: Uses Open, High, Low, Close, Volume, RSI
         """
         try:
+            # Check Cache
+            cache_key = self._get_cache_key(df, look_back, days_ahead)
+            if cache_key and cache_key in self._cache:
+                # Move to end (LRU)
+                val = self._cache.pop(cache_key)
+                self._cache[cache_key] = val
+                return list(val) # Return copy
+
             # Features: Close, Volume, RSI, MACD
             features = ['Close', 'Volume', 'RSI', 'MACD']
             data = df[features].values
@@ -142,7 +162,13 @@ class HighPrecisionForecaster:
                 new_row = curr_seq[-1].copy()
                 new_row[0] = pred_scaled_val[0][0] # Update Close
                 curr_seq = np.append(curr_seq[1:], [new_row], axis=0)
-                
+
+            # Update Cache
+            if cache_key and predictions:
+                if len(self._cache) >= self._CACHE_LIMIT:
+                    self._cache.popitem(last=False) # Remove oldest
+                self._cache[cache_key] = list(predictions)
+
             return predictions
             
         except Exception as e:
