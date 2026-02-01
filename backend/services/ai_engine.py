@@ -3,6 +3,7 @@ import yfinance as yf
 import pandas as pd
 import numpy as np
 import os
+from collections import OrderedDict
 
 # Suppress TF logs
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
@@ -81,59 +82,96 @@ class TechnicalAnalyzer:
             return {"error": str(e)}
 
 class HighPrecisionForecaster:
+    _cache = OrderedDict()
+    CACHE_LIMIT = 20
+
     def __init__(self):
         pass
 
     def train_and_predict(self, df, look_back=60, days_ahead=5):
         try:
+            # Generate cache key based on relevant features
             features = ['Close', 'Volume', 'RSI', 'MACD']
-            data = df[features].values
+            key = None
             
-            scaler = MinMaxScaler(feature_range=(0, 1))
-            scaled_data = scaler.fit_transform(data)
-            
-            x_train, y_train = [], []
-            prediction_col_index = 0 
-            
-            for i in range(look_back, len(scaled_data)):
-                x_train.append(scaled_data[i-look_back:i])
-                y_train.append(scaled_data[i, prediction_col_index])
+            # Only cache if required columns exist
+            if all(col in df.columns for col in features):
+                # Hash the specific columns used for prediction
+                df_hash = pd.util.hash_pandas_object(df[features]).values.tobytes()
+                key = (hash(df_hash), look_back, days_ahead)
                 
-            x_train, y_train = np.array(x_train), np.array(y_train)
+                if key in self._cache:
+                    # Move to end (MRU)
+                    self._cache.move_to_end(key)
+                    # Return a copy to prevent mutation
+                    return list(self._cache[key])
+
+            predictions = self._compute_forecast(df, look_back, days_ahead)
             
-            model = Sequential()
-            model.add(LSTM(100, return_sequences=True, input_shape=(x_train.shape[1], x_train.shape[2])))
-            model.add(Dropout(0.2))
-            model.add(LSTM(100, return_sequences=False))
-            model.add(Dropout(0.2))
-            model.add(Dense(50))
-            model.add(Dense(1))
+            # Cache successful results
+            if predictions and key is not None:
+                self._cache[key] = list(predictions)
+                self._cache.move_to_end(key)
+                if len(self._cache) > self.CACHE_LIMIT:
+                    self._cache.popitem(last=False) # Remove LRU
             
-            model.compile(optimizer='adam', loss='mean_squared_error')
-            model.fit(x_train, y_train, batch_size=32, epochs=5, verbose=0)
-            
-            predictions = []
-            curr_seq = scaled_data[-look_back:]
-            
-            for _ in range(days_ahead):
-                seq_reshaped = curr_seq.reshape((1, look_back, len(features)))
-                pred_scaled_val = model.predict(seq_reshaped, verbose=0)
-                
-                dummy = np.zeros((1, len(features)))
-                dummy[0, 0] = pred_scaled_val[0][0]
-                pred_actual = scaler.inverse_transform(dummy)[0][0]
-                
-                predictions.append(float(pred_actual))
-                
-                new_row = curr_seq[-1].copy()
-                new_row[0] = pred_scaled_val[0][0]
-                curr_seq = np.append(curr_seq[1:], [new_row], axis=0)
-                
             return predictions
             
         except Exception as e:
             print(f"[Forecaster Error] {e}")
             return []
+
+    def _compute_forecast(self, df, look_back, days_ahead):
+        # Features: Close, Volume, RSI, MACD
+        features = ['Close', 'Volume', 'RSI', 'MACD']
+        data = df[features].values
+
+        # Scale Data
+        scaler = MinMaxScaler(feature_range=(0, 1))
+        scaled_data = scaler.fit_transform(data)
+
+        # Create training data
+        x_train, y_train = [], []
+        # Predict 'Close' (index 0)
+        prediction_col_index = 0
+
+        for i in range(look_back, len(scaled_data)):
+            x_train.append(scaled_data[i-look_back:i])
+            y_train.append(scaled_data[i, prediction_col_index])
+
+        x_train, y_train = np.array(x_train), np.array(y_train)
+
+        # Build LSTM Model (Deeper network for higher accuracy)
+        model = Sequential()
+        model.add(LSTM(100, return_sequences=True, input_shape=(x_train.shape[1], x_train.shape[2])))
+        model.add(Dropout(0.2))
+        model.add(LSTM(100, return_sequences=False))
+        model.add(Dropout(0.2))
+        model.add(Dense(50))
+        model.add(Dense(1))
+
+        model.compile(optimizer='adam', loss='mean_squared_error')
+        model.fit(x_train, y_train, batch_size=32, epochs=5, verbose=0)
+
+        # Predict
+        predictions = []
+        curr_seq = scaled_data[-look_back:]
+
+        for _ in range(days_ahead):
+            seq_reshaped = curr_seq.reshape((1, look_back, len(features)))
+            pred_scaled_val = model.predict(seq_reshaped, verbose=0)
+
+            dummy = np.zeros((1, len(features)))
+            dummy[0, 0] = pred_scaled_val[0][0]
+            pred_actual = scaler.inverse_transform(dummy)[0][0]
+
+            predictions.append(float(pred_actual))
+
+            new_row = curr_seq[-1].copy()
+            new_row[0] = pred_scaled_val[0][0]
+            curr_seq = np.append(curr_seq[1:], [new_row], axis=0)
+
+        return predictions
 
     def calculate_confidence(self, current_price, forecast_price, tech_trend):
         score = 50 
