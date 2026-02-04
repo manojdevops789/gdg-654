@@ -77,6 +77,12 @@ class TechnicalAnalyzer:
             return {"error": str(e)}
 
 class HighPrecisionForecaster:
+    # Static LRU Cache (limit 20)
+    # Key: (hash(df_hash_bytes), look_back, days_ahead)
+    # Value: list of predicted prices
+    _cache = {}
+    _cache_limit = 20
+
     def __init__(self):
         pass
 
@@ -87,6 +93,15 @@ class HighPrecisionForecaster:
         try:
             # Features: Close, Volume, RSI, MACD
             features = ['Close', 'Volume', 'RSI', 'MACD']
+
+            # Check Cache
+            df_hash_bytes = pd.util.hash_pandas_object(df[features]).values.tobytes()
+            cache_key = (hash(df_hash_bytes), look_back, days_ahead)
+
+            if cache_key in self._cache:
+                # Return a copy to avoid external mutation affecting cache
+                return list(self._cache[cache_key])
+
             data = df[features].values
             
             # Scale Data
@@ -142,6 +157,13 @@ class HighPrecisionForecaster:
                 new_row = curr_seq[-1].copy()
                 new_row[0] = pred_scaled_val[0][0] # Update Close
                 curr_seq = np.append(curr_seq[1:], [new_row], axis=0)
+
+            # Update Cache (LRU)
+            if len(self._cache) >= self._cache_limit:
+                # Remove oldest item (Python 3.7+ dicts preserve insertion order)
+                self._cache.pop(next(iter(self._cache), None))
+
+            self._cache[cache_key] = predictions
                 
             return predictions
             
