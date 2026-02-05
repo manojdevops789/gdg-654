@@ -81,12 +81,27 @@ class TechnicalAnalyzer:
             return {"error": str(e)}
 
 class HighPrecisionForecaster:
+    _cache = {}
+
     def __init__(self):
         pass
 
     def train_and_predict(self, df, look_back=60, days_ahead=5):
         try:
             features = ['Close', 'Volume', 'RSI', 'MACD']
+
+            # Caching Mechanism
+            # Hash the dataframe based on features
+            df_hash = pd.util.hash_pandas_object(df[features]).values.tobytes()
+            cache_key = (hash(df_hash), look_back, days_ahead)
+
+            if cache_key in self._cache:
+                # Move to end (LRU)
+                val = self._cache.pop(cache_key)
+                self._cache[cache_key] = val
+                # Return a copy to avoid mutation issues
+                return list(val)
+
             data = df[features].values
             
             scaler = MinMaxScaler(feature_range=(0, 1))
@@ -128,7 +143,12 @@ class HighPrecisionForecaster:
                 new_row = curr_seq[-1].copy()
                 new_row[0] = pred_scaled_val[0][0]
                 curr_seq = np.append(curr_seq[1:], [new_row], axis=0)
+
+            # Update Cache (LRU-like: Remove oldest if > 20)
+            if len(self._cache) >= 20:
+                self._cache.pop(next(iter(self._cache), None))
                 
+            self._cache[cache_key] = predictions
             return predictions
             
         except Exception as e:
